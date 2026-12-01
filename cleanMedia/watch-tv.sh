@@ -187,10 +187,19 @@ run_clean() {
     fi
 
     local exit_code=$(( tv_exit || movie_exit ))
+
+    # Record what the banner is based on. The notification used to be the ONLY
+    # evidence a run failed: it is transient, "Clean-tv finished." is logged
+    # identically either way, and the arithmetic above collapses two programs
+    # into one bit that does not say which. On 2026-12-01 "✗ Finished with
+    # errors" fired every few minutes while every reproduction exited 0, and
+    # there was nothing on disk to contradict or confirm it. Log both codes on
+    # EVERY run, pass or fail, so a future report is answerable. (CLEAN-27)
+    log "Exit codes: clean-tv=$tv_exit clean-movie=$movie_exit"
     if [ $exit_code -eq 0 ]; then
         notify "Clean-TV" "✓ Finished successfully"
     else
-        notify "Clean-TV" "✗ Finished with errors"
+        notify "Clean-TV" "✗ Finished with errors (tv=$tv_exit movie=$movie_exit)"
     fi
     
     # Remove lock file
