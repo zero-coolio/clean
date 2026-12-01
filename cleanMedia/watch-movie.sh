@@ -165,11 +165,14 @@ run_clean() {
     
     eval "$CMD" 2>&1 | tee -a "$LOG_FILE"
     local exit_code=${PIPESTATUS[0]}
-    
+
+    # Same blind spot as watch-tv.sh: the banner was the only evidence. See
+    # CLEAN-27.
+    log "Exit code: clean-movie=$exit_code"
     if [ $exit_code -eq 0 ]; then
         notify "Clean-Movie" "✓ Finished successfully"
     else
-        notify "Clean-Movie" "✗ Finished with errors"
+        notify "Clean-Movie" "✗ Finished with errors (exit=$exit_code)"
     fi
     
     # Remove lock file
