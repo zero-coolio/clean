@@ -543,7 +543,11 @@ class TestIsEnglishSubtitle:
         assert is_english_subtitle("movie.spa.srt") is False
 
     def test_no_language_tag(self) -> None:
-        assert is_english_subtitle("movie.srt") is False
+        """Untagged means KEEP (CLEAN-29). The caller deletes on
+        `not is_english_subtitle(...)`, and an untagged .srt is the normal
+        shape of a release's own English subtitles. Asserting False here is
+        what let 15 English Hell's Kitchen subtitles be trashed."""
+        assert is_english_subtitle("movie.srt") is True
 
     def test_non_subtitle_file(self) -> None:
         assert is_english_subtitle("movie.eng.txt") is False

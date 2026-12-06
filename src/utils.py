@@ -90,6 +90,68 @@ def strip_noise_prefix(name: str) -> str:
     return s.lstrip()
 
 
+# Language tags that positively mark a subtitle as NOT English. Only these
+# justify deleting one; anything untagged is kept (see is_english_subtitle).
+# ISO 639-1/2 codes plus the names release groups actually use.
+_FOREIGN_SUBTITLE_TAGS = (
+    "spa", "spanish", "esp", "castellano", "latino",
+    "fre", "fra", "french", "francais",
+    "ger", "deu", "german", "deutsch",
+    "ita", "italian", "italiano",
+    "por", "portuguese", "portugues", "brazilian",
+    "rus", "russian",
+    "chi", "zho", "chinese", "mandarin", "cantonese",
+    "jpn", "jap", "japanese",
+    "kor", "korean",
+    "ara", "arabic", "heb", "hebrew", "hin", "hindi", "tam", "tel", "urd",
+    "dut", "nld", "dutch", "swe", "swedish", "dan", "danish",
+    "nor", "norwegian", "fin", "finnish", "ice", "isl",
+    "pol", "polish", "cze", "ces", "czech", "slo", "slovak",
+    "hun", "hungarian", "rom", "ron", "romanian", "bul", "bulgarian",
+    "gre", "ell", "greek", "tur", "turkish",
+    "tha", "thai", "vie", "vietnamese", "ind", "indonesian", "may", "malay",
+    "ukr", "ukrainian", "srp", "serbian", "hrv", "croatian", "slv", "slovenian",
+    "cat", "catalan", "baq", "eus", "glg", "galician",
+    "per", "fas", "farsi", "persian", "ben", "bengali", "mar", "marathi",
+)
+
+_RE_FOREIGN_TAG = re.compile(
+    r"(?:^|[.\s_\-\[\(])(" + "|".join(_FOREIGN_SUBTITLE_TAGS) + r")(?:$|[.\s_\-\]\)0-9])",
+    re.IGNORECASE,
+)
+
+# Two-letter ISO 639-1 codes, which releases do use ("Letterkenny.S05E01.fr.srt").
+# These are recognised ONLY as the last token of the stem, optionally trailed by
+# a forced/SDH marker, because two letters collide with ordinary words: ".it."
+# or ".no." appearing anywhere would condemn "Show.It.Is" and "Just.Say.No".
+#
+# "it", "no", "id", "he", "ms", "ta", "te", "ml" are left out altogether: they
+# are common English words or, for "hi", ambiguous with hearing-impaired. Their
+# three-letter forms (ita, nor, ind, heb, may, tam, tel, mal, hin) are in the
+# list above and still match anywhere, so nothing is actually unreachable.
+_FOREIGN_2LETTER = (
+    "fr", "es", "de", "pt", "ru", "ja", "ko", "zh", "nl", "sv", "da", "fi",
+    "pl", "tr", "el", "cs", "hu", "ro", "vi", "uk", "sr", "hr", "ar", "bg",
+    "sk", "sl", "ca", "fa", "bn", "lt", "lv", "et",
+)
+
+_RE_FOREIGN_2LETTER = re.compile(
+    r"[.\s_\-\[\(](" + "|".join(_FOREIGN_2LETTER) + r")"
+    r"(?:[.\s_\-](?:forced|sdh|hi|cc))?[\]\)]?$",
+    re.IGNORECASE,
+)
+
+
+def _has_foreign_language_tag(stem: str) -> bool:
+    """True when the name positively names a non-English language.
+
+    Delimiter-anchored for the same reason the English test is: a substring
+    search would match "spa" inside "Spartacus" and "ita" inside "Capital",
+    and a wrong hit here deletes a file.
+    """
+    return bool(_RE_FOREIGN_TAG.search(stem) or _RE_FOREIGN_2LETTER.search(stem))
+
+
 def is_english_subtitle(name: str) -> bool:
     """Check if a subtitle filename indicates English language.
     
@@ -123,8 +185,12 @@ def is_english_subtitle(name: str) -> bool:
     if stem.startswith(("english", "eng.", "en.")):
         return True
     
-    # SDH/HI English subtitles like "SDH.eng.HI.srt"
-    if "eng" in stem or "english" in stem:
+    # SDH/HI English subtitles like "SDH.eng.HI.srt". Delimiter-anchored: a
+    # bare `"eng" in stem` matched any episode title containing those letters,
+    # so "A Devilish Challenge" counted as English and "Hell Hath No Fury" did
+    # not, and that accident decided which subtitles were deleted. Same class
+    # of bug as SAMPLE_PATTERNS matching "Bulletproof". (CLEAN-29)
+    if re.search(r"(?:^|[.\s_\-\[\(])(eng|english)(?:$|[.\s_\-\]\)])", stem):
         return True
     
     # Language markers in filename
@@ -142,8 +208,22 @@ def is_english_subtitle(name: str) -> bool:
     # Suffix patterns
     if lower.endswith((".en.srt", ".eng.srt", ".english.srt")):
         return True
-    
-    return False
+
+    # No language tag at all: KEEP IT. The caller deletes on
+    # `not is_english_subtitle(...)`, so returning False here meant "delete",
+    # and an untagged .srt is the normal shape of a release's own English
+    # subtitles. On 2026-12-06 that silently trashed 15 Hell's Kitchen
+    # subtitles, every one of them English, named by CleanMedia itself.
+    #
+    # base.py's call site already documents this contract ("is_english_subtitle
+    # returns True for an UNTAGGED file, so a plain movie.srt is treated as
+    # English and kept"); the implementation simply never matched it. Only a
+    # POSITIVELY identified foreign tag is a reason to delete, which is the
+    # safe direction for a function wired to a delete. (CLEAN-29, Steve: "keep
+    # english subtitle files")
+    if _has_foreign_language_tag(stem):
+        return False
+    return True
 
 
 def sha1sum(path: Path, limit_bytes: int = 1024 * 1024) -> str:

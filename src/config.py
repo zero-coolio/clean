@@ -32,8 +32,14 @@ IMAGE_EXT = frozenset({".jpg", ".jpeg", ".png", ".gif", ".bmp"})
 # day's log were these files, which is most of why healthy runs looked
 # unhealthy. Deletes go through safe_delete (send2trash), so a wrong call is
 # recoverable from the Trash. (CLEAN-28)
+# .mp3 and .website added on Steve's instruction 2026-12-06. The two on the
+# volume were "Ripper Street/theme.mp3" and a "Ninite K-Lite Codecs ...
+# .website" shortcut. NOTE, and it is the reason this is flagged in the commit:
+# theme.mp3 in a show folder is a real Plex feature (local theme music), so
+# deleting .mp3 wholesale gives that up. Steve asked for it knowing the only
+# .mp3 present was that one file.
 JUNK_EXT = frozenset({".ds_store", ".rar", ".r00", ".r01", ".sfv", ".nzb", ".par2",
-                      ".srr", ".txt"})
+                      ".srr", ".txt", ".mp3", ".website"})
 
 # TV-specific: keep these as sidecars.
 #
