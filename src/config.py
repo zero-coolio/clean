@@ -15,8 +15,25 @@ VIDEO_EXT = frozenset({".mkv", ".mp4", ".avi", ".mov", ".m4v", ".wmv"})
 SUBTITLE_EXT = frozenset({".srt", ".sub", ".idx", ".vtt", ".ass", ".ssa"})
 IMAGE_EXT = frozenset({".jpg", ".jpeg", ".png", ".gif", ".bmp"})
 
-# Files to always delete
-JUNK_EXT = frozenset({".ds_store", ".rar", ".r00", ".r01", ".sfv", ".nzb", ".par2", ".srr"})
+# Files to always delete.
+#
+# .txt is here because nothing on the volume ever justified keeping one. All 9
+# present on 2026-12-06, classified by CONTENT: 5 were bare attribution
+# ("Torrent Downloaded From UIndex.org"), 3 were adverts (a Telegram channel,
+# uploader holiday greetings, PirateBay/KAT links), and 1 was a MediaInfo dump
+# behind a promo header, every field of which ffprobe reads back off the mkv
+# (see video_probe). None carried a magnet for the release it sat in, which
+# would have been worth keeping for re-seeding, and none was a sidecar for an
+# adjacent media file. September's audit found 56 and every one held a magnet
+# advertising OTHER releases.
+#
+# Leaving .txt out of every set meant a TV-shaped folder's .txt was skipped by
+# BOTH passes and lived forever: 96 of the 99 UNEXPECTED entries in a single
+# day's log were these files, which is most of why healthy runs looked
+# unhealthy. Deletes go through safe_delete (send2trash), so a wrong call is
+# recoverable from the Trash. (CLEAN-28)
+JUNK_EXT = frozenset({".ds_store", ".rar", ".r00", ".r01", ".sfv", ".nzb", ".par2",
+                      ".srr", ".txt"})
 
 # TV-specific: keep these as sidecars.
 #

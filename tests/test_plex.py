@@ -268,15 +268,45 @@ class TestRunNotifies:
 
     def test_a_run_that_changed_nothing_tells_plex_nothing(self, tmp_path, monkeypatch):
         """A root holding only an unparseable file: nothing moves, so there is
-        nothing to rescan. Not an EMPTY root, which crashes a commit run on
-        main for unrelated reasons (cleanup_empty_dirs removes the root before
-        the journal is written)."""
+        nothing to rescan.
+
+        The inert file is .md, not .txt: .txt became junk in CLEAN-28, so a
+        run now DELETES it, which is a change and would rescan. The empty-root
+        crash this docstring used to warn about is fixed, and is now asserted
+        directly in test_an_empty_root_does_not_crash_a_commit_run.
+        """
         notified: list[str] = []
         root = tmp_path / "quiet"
         root.mkdir()
-        (root / "notes.txt").write_text("nothing media about this")
+        (root / "notes.md").write_text("nothing media about this")
         self._service(monkeypatch, notified).run(root=root, commit=True)
         assert notified == []
+
+    def test_an_empty_root_does_not_crash_a_commit_run(self, tmp_path, monkeypatch):
+        """cleanup_empty_dirs must never delete the root it was handed.
+
+        os.walk includes the root, so an emptied root was removed and the very
+        next step, opening the journal inside it, raised FileNotFoundError and
+        failed the whole run. That silently lost the June 2026 Hornblower
+        journal, and became reachable in ordinary runs once .txt turned to junk
+        (CLEAN-28), because a folder of nothing but adverts empties itself.
+        """
+        notified: list[str] = []
+        root = tmp_path / "empty"
+        root.mkdir()
+        self._service(monkeypatch, notified).run(root=root, commit=True)
+        assert root.is_dir(), "the watch root must survive its own cleanup"
+        assert notified == []
+
+    def test_a_root_emptied_by_deleting_junk_survives(self, tmp_path, monkeypatch):
+        """The CLEAN-28 path specifically: the only file present is junk."""
+        notified: list[str] = []
+        root = tmp_path / "adverts"
+        root.mkdir()
+        (root / "Torrent Downloaded From UIndex.org.txt").write_text("advert")
+        self._service(monkeypatch, notified).run(root=root, commit=True)
+        assert root.is_dir(), "the watch root must survive deleting its last file"
+        assert not list(root.glob("*.txt")), "the advert should be gone"
 
     def test_a_failing_notification_does_not_fail_the_run(self, tmp_path, monkeypatch):
         """The guarantee that matters, and it is tested by breaking the guard
