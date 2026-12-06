@@ -454,15 +454,40 @@ def touch_folder(folder: Path) -> None:
 
 
 def cleanup_empty_dirs(root: Path, commit: bool, logger=None) -> None:
-    """Remove empty directories and 'screens' folders.
-    
+    """Remove empty directories and 'screens' folders BELOW root.
+
+    `root` itself is never removed, however empty it looks. os.walk includes it,
+    so this used to delete the watch directory out from under the run: the very
+    next thing `run` does is open its journal inside root, which then raised
+    FileNotFoundError and took the whole run down with it. That was the June
+    2026 Hornblower run whose journal silently never appeared, and it became
+    reachable in ordinary runs once .txt became junk (CLEAN-28), because a
+    folder holding nothing but adverts now empties itself.
+
+    Deleting the directory a caller handed us is also just wrong: it is the
+    watch root, owned by the user, not an artifact of the release being
+    unpacked.
+
     Args:
-        root: Root directory to clean.
+        root: Root directory to clean. Never itself removed.
         commit: If False, only log without deleting.
         logger: Optional logger for status messages.
     """
+    root = Path(root)
+    try:
+        root_key = root.resolve()
+    except OSError:
+        root_key = root
+
     for dirpath, _, _ in os.walk(root, topdown=False):
         p = Path(dirpath)
+
+        try:
+            if p.resolve() == root_key:
+                continue
+        except OSError:
+            if p == root:
+                continue
         
         # Delete screens directories
         if "screens" in p.name.lower():
