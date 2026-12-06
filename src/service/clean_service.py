@@ -819,6 +819,43 @@ class CleanService(BaseCleanService):
     def get_sidecar_extensions(self) -> frozenset[str]:
         return TV_SIDECAR_EXT
     
+    def resolve_show_sidecar_dest(
+        self, path: Path, root: Path, dest: Path | None
+    ) -> Path | None:
+        """Place theme.mp3 under the canonical show folder (CLEAN-29).
+
+        The source folder is a metadata-agent name such as
+        "Ripper Street [tmdb-46930] [imdb-tt2183641]", so the title is stripped
+        of its id tags and then resolved the same way an episode's show is, via
+        `_canonical_show`. That is what makes the theme land in the SAME folder
+        the episodes did ("Ripper Street (2012)") rather than beside them in a
+        second, differently-spelled one.
+
+        Returns None when no usable title survives, or when TVMaze leaves it
+        unverified and no such folder already exists: inventing a show folder
+        for a stray audio file would be worse than reporting it.
+        """
+        from ..show_sidecars import show_name_from_folder
+
+        raw = show_name_from_folder(path.parent.name)
+        if not _has_real_show_text(raw):
+            return None
+
+        dest_root = dest if dest is not None else root
+        show = self._canonical_show(raw, "01", "01")
+        if not show or not _has_real_show_text(show):
+            return None
+
+        candidate = dest_root / show
+        # Only place it where episodes already live. An unverified name would
+        # otherwise mint a show folder containing nothing but a theme tune.
+        if not candidate.is_dir():
+            self._logger.info(
+                "Show sidecar: no existing folder %r for %s", str(candidate), path.name
+            )
+            return None
+        return candidate / path.name.lower()
+
     def get_delete_extensions(self) -> frozenset[str]:
         return JUNK_EXT
     

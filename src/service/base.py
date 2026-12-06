@@ -17,6 +17,7 @@ from ..audio_tracks import check_mkvtoolnix_installed, set_track_defaults
 from ..conflict_policy import Candidate, ConflictRule, choose_winner
 from ..part_marker import part_number
 from ..qbittorrent import QbitReaper
+from ..show_sidecars import is_show_sidecar
 from ..video_probe import video_height
 from ..utils import (
     cleanup_empty_dirs,
@@ -313,6 +314,17 @@ class BaseCleanService(ABC):
         """
         undo_from_journal(journal_path, logger=self._logger)
     
+    def resolve_show_sidecar_dest(
+        self, path: Path, root: Path, dest: Path | None
+    ) -> Path | None:
+        """Where a show-level sidecar belongs, or None if it cannot be placed.
+
+        Default: nowhere. A library with no concept of a show folder (movies)
+        has no home for theme.mp3, and returning None makes it reported rather
+        than moved or deleted. The TV service overrides this. (CLEAN-29)
+        """
+        return None
+
     def process_file(
         self,
         path: Path,
@@ -379,6 +391,37 @@ class BaseCleanService(ABC):
             unexpected.append(f"{path} (sample)")
             return
         
+        # Show-level sidecars (theme.mp3) are filed under the show folder
+        # itself, not a Season folder, and must be checked BEFORE the junk
+        # rules: .mp3 is junk, and theme.mp3 is a working Plex feature that
+        # would otherwise be deleted on its way past. (CLEAN-29)
+        if is_show_sidecar(name):
+            show_dest = self.resolve_show_sidecar_dest(path, root, dest)
+            if show_dest is None:
+                self._logger.warning(
+                    "SKIP (show sidecar, show folder unresolved): %s", path
+                )
+                unexpected.append(f"{path} (show sidecar, unplaced)")
+                return
+            if same_path(path, show_dest):
+                self._logger.info("OK (already placed): %s", path)
+                return
+            if show_dest.exists():
+                self._logger.info(
+                    "DUPLICATE SHOW SIDECAR: %s already at %s — deleting source",
+                    path, show_dest,
+                )
+                safe_delete(path, commit, journal, self._logger)
+                return
+            self._logger.info("MOVE SHOW SIDECAR: %s -> %s", path, show_dest)
+            if commit:
+                show_dest.parent.mkdir(parents=True, exist_ok=True)
+            if not self.is_clean_folder_name(path.parent.name):
+                self.track_folder(path.parent)
+            safe_move(path, show_dest, commit, journal, self._logger,
+                      touch_parent_depth=1)
+            return
+
         # Files to always delete
         if ext in self.get_delete_extensions():
             self._logger.info("DELETE AUX: %s", path)
