@@ -145,7 +145,8 @@ run_clean() {
         > "$PENDING_FILE"
     fi
 
-    notify "Clean-Movie" "Processing: $file_msg"
+    # Same reasoning as watch-tv.sh: the log, not a banner. (CLEAN-31)
+    log "Processing: $file_msg"
 
     # Run clean-movie
     cd "$SCRIPT_DIR/.."
@@ -169,9 +170,8 @@ run_clean() {
     # Same blind spot as watch-tv.sh: the banner was the only evidence. See
     # CLEAN-27.
     log "Exit code: clean-movie=$exit_code"
-    if [ $exit_code -eq 0 ]; then
-        notify "Clean-Movie" "✓ Finished successfully"
-    else
+    # Notify ONLY on failure. See CLEAN-31.
+    if [ $exit_code -ne 0 ]; then
         notify "Clean-Movie" "✗ Finished with errors (exit=$exit_code)"
     fi
     

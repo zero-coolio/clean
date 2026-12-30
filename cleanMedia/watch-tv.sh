@@ -140,7 +140,13 @@ run_clean() {
         > "$PENDING_FILE"
     fi
 
-    notify "Clean-TV" "Processing: $file_msg"
+    # No banner for starting work. Each run used to fire TWO notifications with
+    # TWO Glass.aiff chimes, and downloads arrive in bursts: four episodes in
+    # seven minutes on 2026-12-01 meant eight banners and eight chimes, which
+    # read as the watcher malfunctioning when every run had in fact succeeded.
+    # The file list still goes to the log, where it is reviewable instead of
+    # interrupting. (CLEAN-31)
+    log "Processing: $file_msg"
     
     # Run clean-tv
     cd "$SCRIPT_DIR/.."
@@ -196,9 +202,11 @@ run_clean() {
     # there was nothing on disk to contradict or confirm it. Log both codes on
     # EVERY run, pass or fail, so a future report is answerable. (CLEAN-27)
     log "Exit codes: clean-tv=$tv_exit clean-movie=$movie_exit"
-    if [ $exit_code -eq 0 ]; then
-        notify "Clean-TV" "✓ Finished successfully"
-    else
+    # Notify ONLY on failure. A notification that fires on every successful run
+    # is noise, and noise is what made a healthy watcher look broken. Now a
+    # banner means something actually needs attention, and it names which half
+    # and with what code. Success is recorded in the log line above. (CLEAN-31)
+    if [ $exit_code -ne 0 ]; then
         notify "Clean-TV" "✗ Finished with errors (tv=$tv_exit movie=$movie_exit)"
     fi
     
