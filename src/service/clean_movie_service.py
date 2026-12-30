@@ -31,6 +31,7 @@ from ..intake_filter import (
 from ..conflict_policy import ConflictRule
 from ..lookup_cache import MISS, LookupCache
 from ..name_evidence import candidate_names
+from ..safe_name import safe_path_component
 from ..title_match import is_substantive, titles_match
 from ..title_signal import (
     RE_RELEASE_LANGUAGE_TAG,
@@ -309,6 +310,22 @@ _RE_TV_IN_NAME = re.compile(
 )
 
 
+def _dest_stem(title: str, year: str) -> str:
+    """The "<Title> (<Year>)" stem the folder and every file in it are named after.
+
+    Built in one place on purpose. `is_placed_movie_file` decides a file is
+    already filed by comparing its stem against its parent folder's name, so if
+    the folder name and the filenames were ever built differently, every file in
+    the folder would read as misfiled and be re-processed forever.
+
+    This is also the single point where the title is made safe for the
+    filesystem (CLEAN-30). It was not sanitized here at all before: the title
+    arrives from `imdb.resolve_movie` as IMDb's display title verbatim, which is
+    how 21 movie folders came to hold a colon.
+    """
+    return f"{safe_path_component(title)} ({year})"
+
+
 class CleanMovieService(BaseCleanService):
     """Service to clean and organize movie files."""
 
@@ -386,19 +403,16 @@ class CleanMovieService(BaseCleanService):
         
         Format: <root>/<Movie Title> (Year)/<Movie Title> (Year).<ext>
         """
-        title, year = parsed
-        folder_name = f"{title} ({year})"
-        filename = f"{title} ({year}){ext.lower()}"
-        return root / folder_name / filename
-    
+        stem = _dest_stem(*parsed)
+        return root / stem / f"{stem}{ext.lower()}"
+
     def build_sidecar_dest(self, root: Path, parsed: tuple[str, str], original_name: str) -> Path:
         """Build destination path for a sidecar file.
         
         Preserves language tags from the original filename.
         """
-        title, year = parsed
-        folder_name = f"{title} ({year})"
-        
+        folder_name = _dest_stem(*parsed)
+
         # Extract language/type suffix from original name
         stem = Path(original_name).stem.lower()
         ext = Path(original_name).suffix.lower()
@@ -448,10 +462,10 @@ class CleanMovieService(BaseCleanService):
         suffix_parts.extend(found_modifiers)
         
         if suffix_parts:
-            filename = f"{title} ({year}).{'.'.join(suffix_parts)}{ext}"
+            filename = f"{folder_name}.{'.'.join(suffix_parts)}{ext}"
         else:
-            filename = f"{title} ({year}){ext}"
-        
+            filename = f"{folder_name}{ext}"
+
         return root / folder_name / filename
     
     def is_clean_folder_name(self, folder_name: str) -> bool:
@@ -605,9 +619,8 @@ class CleanMovieService(BaseCleanService):
     @staticmethod
     def build_dest(root: Path, title: str, year: str, ext: str) -> Path:
         """Build destination path (static method for backwards compatibility)."""
-        folder_name = f"{title} ({year})"
-        filename = f"{title} ({year}){ext.lower()}"
-        return root / folder_name / filename
+        stem = _dest_stem(title, year)
+        return root / stem / f"{stem}{ext.lower()}"
 
     @staticmethod
     def _is_clean_folder_name(folder_name: str) -> bool:
