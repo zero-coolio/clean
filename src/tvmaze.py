@@ -25,6 +25,10 @@ from .tvmaze_freshness import is_plausible_replacement, needs_refresh
 # Re-exported under the old private name: this module's filename path is the
 # long-standing caller, and tests reference tvmaze._real_title.
 from .tvmaze_titles import real_title as _real_title
+# Same pattern, moved out by CLEAN-30 so the movie path can reach it too: it
+# used to live here with a single caller, which is why only TV was ever
+# sanitized. The old private name is kept for _query_variants and the tests.
+from .safe_name import safe_path_component as _sanitize_name
 
 # Module logger for cache/network diagnostics. These code paths run deep inside
 # a clean and historically swallowed every error silently; logging at DEBUG
@@ -413,25 +417,6 @@ def _search(query: str) -> list[dict] | None:
     except Exception as e:
         _log.warning("TVMaze: search request failed for %r: %s", query, e)
         return None
-
-
-def _sanitize_name(name: str) -> str:
-    """Sanitize a show/movie name for safe use as a filesystem path component.
-
-    macOS HFS+ stores colons as '/' internally — a colon in a folder name creates
-    nested directories when viewed in Finder.  Replace colon sequences with ' - '
-    and strip any other characters that are reserved or problematic on common
-    filesystems (HFS+, APFS, NTFS, ext4).
-    """
-    # Colon → " - " (most common TVMaze culprit)
-    name = re.sub(r"\s*:\s*", " - ", name)
-    # Forward-slash (path separator) → remove (shouldn't appear but guard anyway)
-    name = re.sub(r"/", "", name)
-    # Other broadly-reserved characters: \ ? * | " < >
-    name = re.sub(r'[\\?*|"<>]', "", name)
-    # Collapse any double-spaces left behind
-    name = re.sub(r"  +", " ", name).strip()
-    return name
 
 
 def _best_match(results: list[dict], year: str | None) -> tuple[int, str, str] | None:

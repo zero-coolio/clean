@@ -17,6 +17,7 @@ second library cannot be emptied into the first by accident. (CLEAN-18)
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -46,6 +47,14 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Use TMDB API to look up missing years (requires TMDB_API_KEY env var)",
     )
+    ap.add_argument(
+        "--resanitize-names",
+        action="store_true",
+        help="Repair existing folders whose names hold a reserved character "
+             "(CLEAN-30), then exit. Dry-run unless --commit. A normal run "
+             "cannot do this: the structural filter reads those folders as "
+             "already organized.",
+    )
     add_work_selection_args(ap, "Title (Year)")
     args = ap.parse_args()
 
@@ -58,6 +67,35 @@ def parse_args() -> argparse.Namespace:
                  "each root is organized in place. Run them separately if you "
                  "really mean to merge libraries.")
     return args
+
+
+def _resanitize(roots: list[Path], commit: bool, service: CleanMovieService) -> None:
+    """Run the CLEAN-30 folder-name repair over each root and journal it.
+
+    The journal is named ".clean-movie-journal-resanitize-<stamp>.jsonl" on
+    purpose. intake_filter's _RE_JOURNAL recognises it as clean's own artifact,
+    so no later run treats it as work, while journal_retention's stricter stamp
+    pattern does not match it, so a one-off repair's only undo record is never
+    auto-pruned after 3 days. Same reasoning as rename-fix-reversal.
+    """
+    from datetime import datetime
+
+    from src.resanitize import run as resanitize_run
+
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    for root in roots:
+        journal: list[dict] = []
+        moved = resanitize_run(root, commit, journal, service._logger)
+        if not (commit and journal):
+            continue
+        journal_path = root / f".clean-movie-journal-resanitize-{stamp}.jsonl"
+        with journal_path.open("w", encoding="utf-8") as f:
+            for entry in journal:
+                f.write(json.dumps(entry) + "\n")
+        service._logger.info(
+            "RESANITIZE JOURNAL (%d move(s), undo with --undo): %s",
+            moved, journal_path,
+        )
 
 
 def main() -> None:
@@ -74,6 +112,10 @@ def main() -> None:
             "No usable library root out of %d given: nothing to do", len(args.directory)
         )
         sys.exit(1)
+
+    if args.resanitize_names:
+        _resanitize(roots, args.commit, service)
+        return
 
     dest = Path(args.dest).expanduser().resolve() if args.dest else None
     quarantine = Path(args.quarantine).expanduser().resolve() if args.quarantine else None
